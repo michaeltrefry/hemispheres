@@ -98,11 +98,18 @@ class GPT(nn.Module):
         self.blocks = [Block(cfg) for _ in range(cfg.n_layer)]
         self.norm = nn.RMSNorm(cfg.d_model)
 
-    def __call__(self, idx: mx.array) -> mx.array:
+    def hidden(self, idx: mx.array) -> mx.array:
+        """Final hidden states (B, T, d_model), after the last norm."""
         x = self.wte(idx)
         for block in self.blocks:
             x = block(x)
-        return self.wte.as_linear(self.norm(x))
+        return self.norm(x)
+
+    def head(self, h: mx.array) -> mx.array:
+        return self.wte.as_linear(h)
+
+    def __call__(self, idx: mx.array) -> mx.array:
+        return self.head(self.hidden(idx))
 
     def num_params(self, non_embedding: bool = False) -> int:
         n = sum(v.size for _, v in tree_flatten(self.parameters()))

@@ -9,6 +9,8 @@
   # Leakage: world-A questions with the store's values hidden, or with world C's store
   python -m hemispheres.evaluate --run runs/latent-multi --data data/world-a --store none
   python -m hemispheres.evaluate --run runs/latent-multi --data data/world-a --store data/world-c
+  # The training-free edit layer baseline on the dense arm (gate chosen by `edit_layer select`)
+  python -m hemispheres.evaluate --run runs/dense-a --data data/world-a --edits 100 --edit-tau 0.93
 
 An answer is correct only if the generated text, after the last store reply in
 the lookup format, is exactly the answer followed by [EOS]. For the lookup arm
@@ -205,18 +207,23 @@ def format_summary(summary: dict) -> str:
 
 
 def evaluate(model, tok: Tokenizer, data: WorldData, arm: str, sets: list[str], n: int, seed: int = 0,
-             store_override: World | str | None = None, key_bits: int | None = None) -> tuple:
+             store_override: World | str | None = None, key_bits: int | None = None, edit_layer=None) -> tuple:
     """`store_override`: None uses the evaluated world's store, "none" hides every value,
     a World serves that world's facts instead (see the module docstring).
 
     `key_bits` (latent arm): compute the store's keys once and reuse them, at full precision (32) or
     compressed with TurboQuant to that many bits per number (see quantize.py). None re-encodes the
-    keys on every forward pass."""
+    keys on every forward pass.
+
+    `edit_layer` (dense arm): an edit_layer.EditLayer applied at the model's output."""
     questions = []
     for s in sets:
         questions += edit_questions(data, s, n, seed) if s in EDIT_SETS else split_questions(data, s, n, seed)
     store_world = store_override if isinstance(store_override, World) else data.world
     forward, store = model, None
+    if edit_layer is not None:
+        from .edit_layer import EditedModel
+        forward = EditedModel(model, edit_layer)
     if ARMS[arm].latent_store:
         store = Store(store_world, tok)
         if key_bits is not None:
@@ -268,6 +275,9 @@ def main() -> None:
                         "TurboQuant to this many bits per number (default: re-encode them every forward pass)")
     p.add_argument("--store", default=None,
                    help='leakage tests: "none" hides the store\'s values; a world directory serves that world\'s facts')
+    p.add_argument("--edit-tau", type=float, default=None,
+                   help="dense arm with --edits: apply the training-free edit layer (edit_layer.py) with this gate")
+    p.add_argument("--edit-center", action="store_true", help="with --edit-tau: centre the gate's cosine")
     args = p.parse_args()
 
     model, config = checkpoint.load_model(args.run, args.checkpoint)
@@ -282,15 +292,26 @@ def main() -> None:
         store_override = WorldData(args.store).world
     if args.key_bits is not None and config["arm"] != "latent":
         p.error("--key-bits applies to the latent arm only")
+    layer = None
+    if args.edit_tau is not None:
+        if config["arm"] != "dense" or not args.edits or args.store:
+            p.error("--edit-tau applies to the dense arm with --edits and no --store")
+        from .edit_layer import build, question_mean
+        mu = question_mean(model, tok, data) if args.edit_center else None
+        layer = build(model, tok, data.world, data.edits, args.edit_tau, mu)
+    elif args.edit_center:
+        p.error("--edit-center needs --edit-tau")
     summary, records = evaluate(model, tok, data, config["arm"], sets, args.n, args.seed, store_override,
-                                args.key_bits)
+                                args.key_bits, layer)
     print(f"{config['arm']} · {args.run} [{args.checkpoint}] on {data.path.name}"
           + (f" with {args.edits} edits" if args.edits else "")
-          + (f", store: {args.store}" if args.store else ""))
+          + (f", store: {args.store}" if args.store else "")
+          + (f", edit layer tau {args.edit_tau}{' centred' if args.edit_center else ''}" if layer else ""))
     print(format_summary(summary))
 
     store_tag = f"-store-{Path(args.store).name}" if args.store else ""
     store_tag += f"-keys{args.key_bits}" if args.key_bits is not None else ""
+    store_tag += "-edit-layer" if layer else ""
     name = args.name or f"{data.path.name}{f'-k{args.edits}' if args.edits else ''}{store_tag}-{args.checkpoint}"
     weights = Path(args.run) / "checkpoints" / args.checkpoint / "model.safetensors"
     prov = {**provenance.record([args.data] + ([args.store] if store_override not in (None, "none") else [])),
