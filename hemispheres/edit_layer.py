@@ -31,6 +31,7 @@ the dense arm, the ripple rows measure that.
 
 import argparse
 import json
+import math
 import random
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,11 +47,18 @@ from .synth.schema import EOS, PAD
 from .synth.world import World, enumerate_paths
 
 MARGIN, WINDOW = 1.5, 64  # the original's selected values, fixed in its dev grid
-# The original's dev grid (centred: 0.45-0.75; raw: 0.93, 0.97), plus three raw values below 0.93,
-# since a raw-cosine threshold does not transfer between models.
+# The original's dev grid in its order (centred: 0.45-0.75; raw: 0.93, 0.97), then three raw values below
+# 0.93, since a raw-cosine threshold does not transfer between models. Ties go to the first in this order.
 GRID = ([{"tau": t, "center": True} for t in (0.45, 0.55, 0.65, 0.75)]
-        + [{"tau": t, "center": False} for t in (0.8, 0.85, 0.9, 0.93, 0.97)])
-DEV_EDITS, DEV_SEED, DEV_EXCLUDE = 500, 1, 1000  # dev edits share no fact with the k1000 set (seed 0)
+        + [{"tau": t, "center": False} for t in (0.93, 0.97, 0.8, 0.85, 0.9)])
+# Dev protocol, as the original's: scored dev edits stored among unscored distractor edits, so that dev holds
+# as many edits as the largest evaluated set (there 500 + 9,500 for a 10,000-edit stream; here 500 + 500 for
+# k1000), all sharing no fact with the evaluated edits.
+DEV_EDITS, DEV_DISTRACT, DEV_SEED, DEV_EXCLUDE = 500, 500, 1, 1000
+# Side-effect bound: a gate is eligible only if it raises the loss on held-out text by at most the original's
+# bound (+0.002 bits per byte on 300 validation documents, from 0.9026), as a share: 0.22%. Here the held-out
+# text is 300 bios of entities no dev edit is about.
+SIDE_DOCS, SIDE_BOUND = 300, 0.002 / 0.9026
 SELECT_FILE = "edit_layer_select.json"
 
 
@@ -73,7 +81,6 @@ class EditLayer:
         self.facts: list[Fact | None] = []
         self.by_key: dict[tuple, int] = {}
         self.first: dict[int, list[tuple[tuple, int]]] = {}  # first span token -> [(span, fact index)]
-        self.max_ans = 1
 
     def _norm(self, h: mx.array) -> mx.array:
         h = mx.array(h).astype(mx.float32)
@@ -92,7 +99,6 @@ class EditLayer:
         self.by_key[key] = idx
         for sp in self.facts[idx].spans:
             self.first.setdefault(sp[0], []).append((sp, idx))
-        self.max_ans = max(self.max_ans, len(ans))
 
     def __len__(self) -> int:
         return len(self.by_key)
@@ -214,15 +220,12 @@ def key_prompt(world: World, e: Edit, seed: int = 0) -> list[str]:
     return ex.tokens[:ex.tokens.index("A:") + 1]
 
 
-def question_mean(model, tok: Tokenizer, data: WorldData, n: int = 1000, seed: int = 0) -> mx.array:
-    """`mu` for the centred gate: the mean final hidden state at "A:" over training questions."""
-    qs = [q for qs in data.splits.values() for q in qs]
-    rng = random.Random(f"edit-mu:{seed}")
-    prompts = []
-    for subject, path in rng.sample(qs, min(n, len(qs))):
-        ex = render.qa(data.base, subject, path, random.Random(f"edit-mu:{subject}:{'/'.join(path)}"), "direct")
-        prompts.append(ex.tokens[:ex.tokens.index("A:") + 1])
-    return last_hidden(model, tok, prompts).mean(axis=0)
+def question_mean(model, tok: Tokenizer, data: WorldData) -> mx.array:
+    """`mu` for the centred gate, fixed as in the original: the mean final hidden state over the scored
+    dev edits' key prompts."""
+    edits = dev_edits(data)[:DEV_EDITS]
+    world = apply_edits(data.base, edits)
+    return last_hidden(model, tok, [key_prompt(world, e) for e in edits]).mean(axis=0)
 
 
 def build(model, tok: Tokenizer, world: World, edits: list[Edit], tau: float, mu: mx.array | None = None,
@@ -238,15 +241,43 @@ def build(model, tok: Tokenizer, world: World, edits: list[Edit], tau: float, mu
 
 
 def dev_edits(data: WorldData) -> list[Edit]:
-    """`DEV_EDITS` edits sampled with `DEV_SEED`, sharing no fact with the world's k1000 edit set."""
+    """The scored dev edits, then the distractors: sampled with `DEV_SEED`, sharing no fact with the
+    world's k1000 edit set."""
     k = json.loads((data.path / "edits" / f"k{DEV_EXCLUDE}.json").read_text())
     taken = {(e["subject"], e["relation"]) for e in k["edits"]}
-    return sample_edits(data.base, DEV_EDITS, DEV_SEED, exclude=taken)
+    return sample_edits(data.base, DEV_EDITS + DEV_DISTRACT, DEV_SEED, exclude=taken)
+
+
+def bits_per_token(model, tok: Tokenizer, docs: list[list[str]], batch_size: int = 64) -> float:
+    """Mean next-token loss in bits over `docs` (token lists), padding excluded."""
+    import mlx.nn as nn
+
+    pad, total, count = tok.token_id(PAD), 0.0, 0
+    for c in range(0, len(docs), batch_size):
+        enc = [tok.encode(d) for d in docs[c:c + batch_size]]
+        width = max(map(len, enc))
+        ids = mx.array([e + [pad] * (width - len(e)) for e in enc], dtype=mx.int32)
+        logits = model(ids[:, :-1]).astype(mx.float32)
+        ce = nn.losses.cross_entropy(logits, ids[:, 1:], reduction="none")
+        mask = ids[:, 1:] != pad
+        total += (ce * mask).sum().item()
+        count += mask.sum().item()
+    return total / count / math.log(2)
+
+
+def side_docs(world: World, edits: list[Edit]) -> list[list[str]]:
+    """`SIDE_DOCS` bios of entities that no edit is about (they still name edited entities)."""
+    edited = {e.subject for e in edits}
+    ids = sorted(e for e in world.entities if e not in edited)
+    rng = random.Random(f"edit-side:{DEV_SEED}")
+    return [render.bio(world, i, random.Random(f"edit-side:{i}")).tokens for i in rng.sample(ids, SIDE_DOCS)]
 
 
 def select(run: str, data_dir: str, n: int = 500) -> dict:
-    """Score every gate in `GRID` on the dev edits; pick the best by the original's dev score,
-    mean edit accuracy x (0.5 + 0.5 x share of locality outputs unchanged from the model without edits)."""
+    """Score every gate in `GRID` with all dev edits stored; among gates within the side-effect bound
+    (all of them if none is), pick the best by the original's dev score: edit accuracy on the scored dev
+    edits x (0.5 + 0.5 x share of locality outputs unchanged from the model without edits). The original
+    averages update, rephrase and persona F1; these worlds have one phrasing set, scored by exact match."""
     from .evaluate import Question, score
 
     model, config = checkpoint.load_model(run)
@@ -258,30 +289,39 @@ def select(run: str, data_dir: str, n: int = 500) -> dict:
     max_hops = json.loads((data.path / "stats.json").read_text())["config"]["max_hops"]
     ev = edit_eval_set(data.base, edits, enumerate_paths("person", max_hops), DEV_SEED)
     data.world = apply_edits(data.base, edits)
+    scored = {(e.subject, e.relation) for e in edits[:DEV_EDITS]}
     rng = random.Random(f"edit-dev:{DEV_SEED}")
     questions = []
     for kind in ("direct", "ripple", "locality"):
-        for q in rng.sample(ev[kind], min(n, len(ev[kind]))):
+        pool = [q for q in ev[kind] if kind != "direct" or (q["subject"], q["path"]) in scored]
+        for q in rng.sample(pool, min(n, len(pool))):
             questions.append(Question(kind, q["subject"], tuple(q["path"].split("/")), q["answer"]))
     plain = {(r["set"], r["subject"], r["path"]): r["output"] for r in score(model, tok, data, questions, "direct")}
+    docs = side_docs(data.world, edits)
+    side_pre = bits_per_token(model, tok, docs)
     mu = question_mean(model, tok, data)
     rows = []
     for g in GRID:
         layer = build(model, tok, data.world, edits, g["tau"], mu if g["center"] else None)
-        recs = score(EditedModel(model, layer), tok, data, questions, "direct")
+        edited = EditedModel(model, layer)
+        recs = score(edited, tok, data, questions, "direct")
         acc = {k: sum(r["correct"] for r in recs if r["set"] == k) / sum(r["set"] == k for r in recs)
                for k in ("direct", "ripple", "locality")}
         loc = [r for r in recs if r["set"] == "locality"]
         keep = sum(r["output"] == plain[(r["set"], r["subject"], r["path"])] for r in loc) / len(loc)
-        row = {**g, **acc, "locality_unchanged": keep, "dev_score": acc["direct"] * (0.5 + 0.5 * keep)}
+        side = bits_per_token(edited, tok, docs)
+        row = {**g, **acc, "locality_unchanged": keep, "side_bits": side, "side_rise": side / side_pre - 1,
+               "eligible": side / side_pre - 1 <= SIDE_BOUND, "dev_score": acc["direct"] * (0.5 + 0.5 * keep)}
         rows.append(row)
         print(f"tau {g['tau']:.2f} centred {g['center']!s:5}: direct {acc['direct']:.1%} ripple {acc['ripple']:.1%} "
-              f"locality {acc['locality']:.1%} unchanged {keep:.1%} -> {row['dev_score']:.4f}")
-    best = max(rows, key=lambda r: r["dev_score"])
+              f"locality {acc['locality']:.1%} unchanged {keep:.1%} side {row['side_rise']:+.3%} -> {row['dev_score']:.4f}"
+              f"{'' if row['eligible'] else ' (over the bound)'}")
+    best = max([r for r in rows if r["eligible"]] or rows, key=lambda r: r["dev_score"])
     weights = Path(run) / "checkpoints" / "final" / "model.safetensors"
-    out = {"args": {"run": run, "data": data_dir, "n": n}, "dev": {"edits": DEV_EDITS, "seed": DEV_SEED,
-           "excludes": f"k{DEV_EXCLUDE}", "questions": {k: sum(q.set == k for q in questions)
-                                                       for k in ("direct", "ripple", "locality")}},
+    out = {"args": {"run": run, "data": data_dir, "n": n},
+           "dev": {"edits": DEV_EDITS, "distractors": DEV_DISTRACT, "seed": DEV_SEED, "excludes": f"k{DEV_EXCLUDE}",
+                   "questions": {k: sum(q.set == k for q in questions) for k in ("direct", "ripple", "locality")}},
+           "side_effect": {"docs": SIDE_DOCS, "bound": SIDE_BOUND, "bits_before": side_pre},
            "margin": MARGIN, "window": WINDOW, "grid": rows, "best": {"tau": best["tau"], "center": best["center"]},
            "provenance": {**provenance.record([data_dir]), "checkpoint_sha256": provenance.sha256(weights)}}
     (Path(run) / SELECT_FILE).write_text(json.dumps(out, indent=2) + "\n")
