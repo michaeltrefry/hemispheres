@@ -30,7 +30,7 @@ from pathlib import Path
 
 from . import provenance
 
-RECORD_FILES = ("config.json", "metrics.jsonl", "stdout.log")
+RECORD_FILES = ("config.json", "metrics.jsonl", "stdout.log", "edit_layer_select.json")
 
 
 def data_dirs(run: Path) -> list[str]:

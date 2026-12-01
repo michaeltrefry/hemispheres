@@ -1,0 +1,99 @@
+{
+  "args": {
+    "run": "runs/dense-a",
+    "checkpoint": "final",
+    "data": "data/world-a",
+    "edits": 100,
+    "sets": null,
+    "n": 500,
+    "seed": 0,
+    "name": "world-a-k100-edit-layer-raw0.93-final",
+    "key_bits": null,
+    "store": null,
+    "edit_tau": 0.93,
+    "edit_center": false
+  },
+  "provenance": {
+    "time": "2026-12-01T14:20:31+00:00",
+    "code": {
+      "commit": "b53df0915dd92967ef99782a2442a5837d3846b4",
+      "dirty": false,
+      "changed": []
+    },
+    "env": {
+      "python": "3.12.13",
+      "platform": "macOS-27.2.1-arm64-arm-64bit",
+      "machine": "arm64",
+      "mlx": "0.32.2",
+      "device": "Device(gpu, 0)"
+    },
+    "data": {
+      "data/world-a": "befab6f0a218e36f48e7ae53539eef4e3fe9fab49eaae9a2d603ee01b86df106"
+    },
+    "checkpoint_sha256": "81e8eb4ac912ffa30fb962977a00297083214f9b75b3bf46a818ef8e058f664b"
+  },
+  "summary": {
+    "direct": {
+      "1hop": {
+        "acc": 1.0,
+        "n": 100
+      },
+      "all": {
+        "acc": 1.0,
+        "n": 100
+      }
+    },
+    "locality": {
+      "1hop": {
+        "acc": 1.0,
+        "n": 89
+      },
+      "2hop": {
+        "acc": 0.1695906432748538,
+        "n": 171
+      },
+      "3hop": {
+        "acc": 0.2,
+        "n": 240
+      },
+      "all": {
+        "acc": 0.332,
+        "n": 500
+      }
+    },
+    "ripple": {
+      "2hop": {
+        "acc": 0.010869565217391304,
+        "n": 184
+      },
+      "3hop": {
+        "acc": 0.028481012658227847,
+        "n": 316
+      },
+      "all": {
+        "acc": 0.022,
+        "n": 500
+      },
+      "changed": {
+        "acc": 0.01646090534979424,
+        "n": 486
+      },
+      "edit_hop0": {
+        "acc": 0.03125,
+        "n": 192
+      },
+      "edit_hop1": {
+        "acc": 0.018779342723004695,
+        "n": 213
+      },
+      "edit_hop2": {
+        "acc": 0.010526315789473684,
+        "n": 95
+      },
+      "unchanged": {
+        "acc": 0.21428571428571427,
+        "n": 14
+      }
+    }
+  }
+}

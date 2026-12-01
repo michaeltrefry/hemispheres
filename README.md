@@ -8,17 +8,17 @@ Start with [`research/BRIEF.md`](research/BRIEF.md). It covers prior art, the ga
 
 Exact-match accuracy in %, 89–900 questions per cell (200 per hop count on world A). Models have 25.5M (baselines) or 29.2M (latent) parameters, trained from scratch on an M5 Max for 10k steps (`context`: 20k, see below). Setup and caveats are in [`research/results-step1.md`](research/results-step1.md). Every number is regenerated from committed run records by [`results/step1/REPORT.md`](results/step1/REPORT.md), which gives each cell's question count, 95% interval and source file (see [Checking the results](#checking-the-results)).
 
-| Test | dense | dense + fine-tune on edits | lookup | context | **latent** |
-|---|---|---|---|---|---|
-| World A, 1 hop, held-out people | 100 | — | 100 | 99 | **100** |
-| World A, 2 / 3 hops, held-out people | 5.5 / 7.5 | — | 100 / 100 | 96 / 97 | **100 / 100** |
-| 100 edits: the edited fact | 0 | 100 | 100 | 99 | **100** |
-| 100 edits: ripple (multi-hop through an edit) | 2.2 | 14.6 | 100 | 98 | **100** |
-| 100 edits: locality (untouched questions) | 33 | 9.2 | 100 | 97.6 | **100** |
-| 1,000 edits: ripple | 2.0 | — | 100 | 96.4 | **100** |
-| Unseen world B, all hops | 1.1 | — | 99.6 | 97.3 | **100** |
-| Unseen world C, all hops | — | — | 99.7 | 97.8 | **100** |
-| Store values hidden (lower is better) | n/a | n/a | 0 | n/a | **1–2** |
+| Test | dense | dense + fine-tune on edits | dense + edit layer | lookup | context | **latent** |
+|---|---|---|---|---|---|---|
+| World A, 1 hop, held-out people | 100 | — | — | 100 | 99 | **100** |
+| World A, 2 / 3 hops, held-out people | 5.5 / 7.5 | — | — | 100 / 100 | 96 / 97 | **100 / 100** |
+| 100 edits: the edited fact | 0 | 100 | 100 | 100 | 99 | **100** |
+| 100 edits: ripple (multi-hop through an edit) | 2.2 | 14.6 | 2.6 | 100 | 98 | **100** |
+| 100 edits: locality (untouched questions) | 33 | 9.2 | 33 | 100 | 97.6 | **100** |
+| 1,000 edits: ripple | 2.0 | — | 2.2 | 100 | 96.4 | **100** |
+| Unseen world B, all hops | 1.1 | — | — | 99.6 | 97.3 | **100** |
+| Unseen world C, all hops | — | — | — | 99.7 | 97.8 | **100** |
+| Store values hidden (lower is better) | n/a | n/a | n/a | 0 | n/a | **1–2** |
 
 ### How to read the table
 
@@ -26,17 +26,18 @@ Exact-match accuracy in %, 89–900 questions per cell (200 per hop count on wor
 - **The columns are where the facts live.**
   - `dense`: in the weights, like a normal LLM. This is the baseline to beat.
   - `dense + fine-tune on edits`: `dense` trained for 200 more steps on the 100 edited facts. This is the usual way to update a model.
+  - `dense + edit layer`: `dense` with a training-free edit layer ported from [wtable-lm](https://github.com/Kim-Ai-gpu/wtable-lm) ([`hemispheres/edit_layer.py`](hemispheres/edit_layer.py)). Each edit is stored as the subject's name, a hidden-state key and the new answer. When the subject's name is in the prompt and the hidden state matches the key, the layer forces the answer at the output. No weights change. On real-world edits (WikiBigEdit) it recalls 99.9% of 10,000 edits.
   - `lookup`: in a separate store. The model writes visible `[LOOKUP] subject @relation` calls and the store fills in the answer. This is the ceiling: an explicit tool call per hop.
   - `context`: in the prompt. The model is shown the facts it needs plus six distractors and must copy the right answer (the in-context oracle). Trained on the same 16 worlds as `latent-multi` and for 20k steps, twice the others' budget; the column shows seed 0 of `context-multi-bios-20k` (seed 1 is 1–5 points lower on every row).
   - **`latent`**: in a separate store, read *inside* the forward pass, with no lookup tokens. This is the idea being tested. The column shows the headline run, `latent-multi`.
 - **The rows test different things.**
   - **Held-out people**: people who appear in no multi-hop training question, so a right answer means the model composed facts rather than recalled a memorized answer. A "hop" is one fact in the chain, e.g. "the capital of the country of X's birthplace" is 3 hops.
-  - **Edits** change facts in the store, or in the weights for `dense + fine-tune`. A good edit scores 100 on all three rows: the edited fact itself, multi-hop questions that pass through it (ripple), and questions it shouldn't affect (locality).
+  - **Edits** change facts in the store, in the weights for `dense + fine-tune`, or in the edit layer's list. A good edit scores 100 on all three rows: the edited fact itself, multi-hop questions that pass through it (ripple), and questions it shouldn't affect (locality).
   - **Unseen world B / C**: swap in the store of a world the model never trained on, with all-new people, companies and places. A high score means reasoning and knowledge really are separate.
   - **Store values hidden**: the same world-A questions with the store emptied. Near 0 means the reasoner holds almost no facts of its own. Lower is better here.
 - **"—"** means not run. A dense model can only learn a new world by retraining.
 
-**The short version:** `dense` can't chain facts it memorized (the "two-hop curse"), and fine-tuning in edits barely propagates them and damages unrelated knowledge. `latent` matches the explicit-lookup ceiling everywhere, without writing any lookup calls.
+**The short version:** `dense` can't chain facts it memorized (the "two-hop curse"), and fine-tuning in edits barely propagates them and damages unrelated knowledge. An edit layer at the output gets every edited fact right and leaves untouched questions alone, but its edits don't propagate either: at 100 edits, 492 of 500 ripple answers are word for word what `dense` writes without it, and at the original authors' own gate setting all 500 are. `latent` matches the explicit-lookup ceiling everywhere, without writing any lookup calls.
 
 ### What failed, and the caveats
 
