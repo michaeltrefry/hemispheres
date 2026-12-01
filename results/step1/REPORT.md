@@ -6,25 +6,26 @@ Exact-match accuracy in %: the whole generated answer must match. Each cell's qu
 
 ## Main comparison
 
-|  | lookup | dense | dense + FT on 100 edits | dense + trained on world B | context-a (QA only, world A) | context-multi (10k) | **context-multi (20k)** | context-multi (20k, seed 1) | latent-a | latent-a-all | **latent-multi** |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| World A, 1 hop, held-out people | 100 | 100 | — | — | 21.5 | 92 | 99 | 97.5 | 100 | 100 | 100 |
-| World A, 2 hop, held-out people | 100 | 5.5 | — | — | 46 | 75 | 96 | 93.5 | 100 | 100 | 100 |
-| World A, 3 hop, held-out people | 100 | 7.5 | — | — | 63.5 | 78.5 | 97 | 94 | 99 | 100 | 100 |
-| World A, 2 / 3 hop, people seen in multi-hop training | 100 | 12.2 | — | — | 52 | 78.2 | 97.8 | 92.8 | 99.5 | 100 | 100 |
-| 100 edits: the edited fact | 100 | 0 | 100 | — | 8 | 90 | 99 | 98 | 98 | 100 | 100 |
-| 100 edits: ripple (multi-hop through an edit) | 100 | 2.2 | 14.6 | — | 34.2 | 77.4 | 98 | 92.2 | 99.4 | 100 | 100 |
-| 100 edits: locality (untouched questions) | 100 | 33.2 | 9.2 | — | 48.4 | 80.2 | 97.6 | 95 | 99.8 | 100 | 100 |
-| 100 edits: locality, 1 hop only | 100 | 100 | 24.7 | — | 15.7 | 95.5 | 98.9 | 98.9 | 100 | 100 | 100 |
-| 1,000 edits: the edited fact | 100 | 0 | — | — | 11 | 86.8 | 97.2 | 95.6 | 99 | 100 | 100 |
-| 1,000 edits: ripple | 100 | 2 | — | — | 24.8 | 72 | 96.4 | 94.2 | 99.8 | 100 | 100 |
-| 1,000 edits: locality | 100 | 37.6 | — | — | 49.4 | 75.2 | 97.8 | 95.2 | 100 | 100 | 100 |
-| Unseen world B, all hops | 99.6 | 1.1 | — | 0 | 11.8 | 79 | 97.3 | 94.9 | 41.8 | 86.2 | 100 |
-| Unseen world C, all hops | 99.7 | — | — | — | — | 80.6 | 97.8 | 95 | 39.4 | 87.6 | 100 |
-| World A, store values hidden (lower is better) | 0 | — | — | — | — | — | — | — | 3.9 | 2.8 | 1.6 |
-| World A, world C's store (lower is better) | 0 | — | — | — | — | — | — | — | 1.3 | 1.2 | 1.1 |
+|  | lookup | dense | dense + FT on 100 edits | dense + edit layer (no training) | dense + trained on world B | context-a (QA only, world A) | context-multi (10k) | **context-multi (20k)** | context-multi (20k, seed 1) | latent-a | latent-a-all | **latent-multi** |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| World A, 1 hop, held-out people | 100 | 100 | — | — | — | 21.5 | 92 | 99 | 97.5 | 100 | 100 | 100 |
+| World A, 2 hop, held-out people | 100 | 5.5 | — | — | — | 46 | 75 | 96 | 93.5 | 100 | 100 | 100 |
+| World A, 3 hop, held-out people | 100 | 7.5 | — | — | — | 63.5 | 78.5 | 97 | 94 | 99 | 100 | 100 |
+| World A, 2 / 3 hop, people seen in multi-hop training | 100 | 12.2 | — | — | — | 52 | 78.2 | 97.8 | 92.8 | 99.5 | 100 | 100 |
+| 100 edits: the edited fact | 100 | 0 | 100 | 100 | — | 8 | 90 | 99 | 98 | 98 | 100 | 100 |
+| 100 edits: ripple (multi-hop through an edit) | 100 | 2.2 | 14.6 | 2.6 | — | 34.2 | 77.4 | 98 | 92.2 | 99.4 | 100 | 100 |
+| 100 edits: locality (untouched questions) | 100 | 33.2 | 9.2 | 33.2 | — | 48.4 | 80.2 | 97.6 | 95 | 99.8 | 100 | 100 |
+| 100 edits: locality, 1 hop only | 100 | 100 | 24.7 | 100 | — | 15.7 | 95.5 | 98.9 | 98.9 | 100 | 100 | 100 |
+| 1,000 edits: the edited fact | 100 | 0 | — | 100 | — | 11 | 86.8 | 97.2 | 95.6 | 99 | 100 | 100 |
+| 1,000 edits: ripple | 100 | 2 | — | 2.2 | — | 24.8 | 72 | 96.4 | 94.2 | 99.8 | 100 | 100 |
+| 1,000 edits: locality | 100 | 37.6 | — | 37.2 | — | 49.4 | 75.2 | 97.8 | 95.2 | 100 | 100 | 100 |
+| Unseen world B, all hops | 99.6 | 1.1 | — | — | 0 | 11.8 | 79 | 97.3 | 94.9 | 41.8 | 86.2 | 100 |
+| Unseen world C, all hops | 99.7 | — | — | — | — | — | 80.6 | 97.8 | 95 | 39.4 | 87.6 | 100 |
+| World A, store values hidden (lower is better) | 0 | — | — | — | — | — | — | — | — | 3.9 | 2.8 | 1.6 |
+| World A, world C's store (lower is better) | 0 | — | — | — | — | — | — | — | — | 1.3 | 1.2 | 1.1 |
 
 - `dense + FT on 100 edits` is `dense-a` fine-tuned for 200 steps on the 100 edited facts; `dense + trained on world B` is `dense-a` trained for 2,000 more steps on world B's bios.
+- `dense + edit layer` is `dense-a` with the training-free edit layer of wtable-lm ([Kim-Ai-gpu/wtable-lm](https://github.com/Kim-Ai-gpu/wtable-lm), `edit_layer.py`): no weight changes. Its gate (cosine >= 0.45, centred; margin 1.5, window 64) was chosen from 9 settings by the original's protocol: 500 scored dev edits stored among 500 distractor edits, none sharing a fact with the `k1000` set; 9 settings within the side-effect bound (loss on 300 held-out bios up by at most 0.22%); then the original's dev score (8 tied; ties go to the first in grid order). On dev it scored 100 on the edited facts and 3.8 on ripple (best ripple over all settings: 4.2). Locality outputs identical to `dense-a` without the layer: 100 edits: 500/500 (100); 1,000 edits: 498/500 (99.6). With the gate at raw 0.93 instead: 100 edits: direct 100, ripple 2.2, locality 33.2 (`evals/world-a-k100-edit-layer-raw0.93-final.jsonl`); 1,000 edits: direct 100, ripple 2, locality 37.6 (`evals/world-a-k1000-edit-layer-raw0.93-final.jsonl`).
 - The latent variants change one thing at a time: `latent-a-all` supervises retrieval at every name token, `latent-multi` also trains across 16 worlds.
 - `context-a` is the in-context oracle arm trained on world-A questions only (no bios): it never learns to copy from its prompt. The `context-multi` runs use the other arms' mix (bios + QA) across the same 16 worlds as `latent-multi`; the `20k` runs train for twice the others' step budget, which the arm needs because its copy circuit forms late.
 
@@ -255,7 +256,7 @@ Every flag, seed and model shape is in `runs/<run>/config.json`; checkpoint hash
 
 ## Integrity
 
-- 388 evaluation files: every summary recounted from its per-question records matches.
+- 392 evaluation files: every summary recounted from its per-question records matches.
 - Evaluations logged during training, rerun from the saved checkpoint on the same questions (context-a, context-multi-bios, context-multi-bios-20k, context-multi-bios-20k-s1, dense-16m-b100k, dense-16m-b100k-s1, dense-16m-b10k, dense-16m-b30k, dense-1m-b10k, dense-1m-b10k-s1, dense-1m-b30k, dense-250k-b10k, dense-250k-b30k, dense-2m-b10k, dense-2m-b10k-s1, dense-2m-b30k, dense-2m-b30k-s1, dense-4m-b10k, dense-4m-b10k-s1, dense-4m-b30k, dense-4m-b30k-s1, dense-500k-b10k, dense-500k-b30k, dense-8m-b100k, dense-8m-b100k-s1, dense-8m-b10k, dense-8m-b30k, dense-a, dense-a-k100, dense-a-to-b, latent-a, latent-a-all, latent-multi, latent-multi-1m, latent-multi-1m-s1, latent-multi-250k, latent-multi-250k-s1, latent-multi-4m, latent-multi-500k, latent-multi-500k-s1, latent-multi-nohop, lookup-a): 200 of 200 cells identical.
 - 0 cells come from logged summaries only (†).
 - Worlds: `worlds.json` holds each world's build config and file hashes. `python -m hemispheres.records verify-data data/<world>` checks a rebuilt world against them.
@@ -309,6 +310,7 @@ The weights are on the Hugging Face Hub at [SceneWorks/hemispheres-step1](https:
 | 100 edits: the edited fact | lookup-a | 100/100 | 100 | 96.3–100 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: the edited fact | dense-a | 0/100 | 0 | 0–3.7 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: the edited fact | dense-a-k100 | 100/100 | 100 | 96.3–100 | `evals/world-a-k100-final.jsonl` |
+| 100 edits: the edited fact | dense-a + edit layer | 100/100 | 100 | 96.3–100 | `evals/world-a-k100-edit-layer-final.jsonl` |
 | 100 edits: the edited fact | context-a | 8/100 | 8 | 4.1–15 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: the edited fact | context-multi-bios | 90/100 | 90 | 82.6–94.5 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: the edited fact | context-multi-bios-20k | 99/100 | 99 | 94.6–99.8 | `evals/world-a-k100-final.jsonl` |
@@ -319,6 +321,7 @@ The weights are on the Hugging Face Hub at [SceneWorks/hemispheres-step1](https:
 | 100 edits: ripple (multi-hop through an edit) | lookup-a | 500/500 | 100 | 99.2–100 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: ripple (multi-hop through an edit) | dense-a | 11/500 | 2.2 | 1.2–3.9 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: ripple (multi-hop through an edit) | dense-a-k100 | 73/500 | 14.6 | 11.8–18 | `evals/world-a-k100-final.jsonl` |
+| 100 edits: ripple (multi-hop through an edit) | dense-a + edit layer | 13/500 | 2.6 | 1.5–4.4 | `evals/world-a-k100-edit-layer-final.jsonl` |
 | 100 edits: ripple (multi-hop through an edit) | context-a | 171/500 | 34.2 | 30.2–38.5 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: ripple (multi-hop through an edit) | context-multi-bios | 387/500 | 77.4 | 73.5–80.8 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: ripple (multi-hop through an edit) | context-multi-bios-20k | 490/500 | 98 | 96.4–98.9 | `evals/world-a-k100-final.jsonl` |
@@ -329,6 +332,7 @@ The weights are on the Hugging Face Hub at [SceneWorks/hemispheres-step1](https:
 | 100 edits: locality (untouched questions) | lookup-a | 500/500 | 100 | 99.2–100 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: locality (untouched questions) | dense-a | 166/500 | 33.2 | 29.2–37.4 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: locality (untouched questions) | dense-a-k100 | 46/500 | 9.2 | 7–12.1 | `evals/world-a-k100-final.jsonl` |
+| 100 edits: locality (untouched questions) | dense-a + edit layer | 166/500 | 33.2 | 29.2–37.4 | `evals/world-a-k100-edit-layer-final.jsonl` |
 | 100 edits: locality (untouched questions) | context-a | 242/500 | 48.4 | 44–52.8 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: locality (untouched questions) | context-multi-bios | 401/500 | 80.2 | 76.5–83.5 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: locality (untouched questions) | context-multi-bios-20k | 488/500 | 97.6 | 95.9–98.6 | `evals/world-a-k100-final.jsonl` |
@@ -339,6 +343,7 @@ The weights are on the Hugging Face Hub at [SceneWorks/hemispheres-step1](https:
 | 100 edits: locality, 1 hop only | lookup-a | 89/89 | 100 | 95.9–100 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: locality, 1 hop only | dense-a | 89/89 | 100 | 95.9–100 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: locality, 1 hop only | dense-a-k100 | 22/89 | 24.7 | 16.9–34.6 | `evals/world-a-k100-final.jsonl` |
+| 100 edits: locality, 1 hop only | dense-a + edit layer | 89/89 | 100 | 95.9–100 | `evals/world-a-k100-edit-layer-final.jsonl` |
 | 100 edits: locality, 1 hop only | context-a | 14/89 | 15.7 | 9.6–24.7 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: locality, 1 hop only | context-multi-bios | 85/89 | 95.5 | 89–98.2 | `evals/world-a-k100-final.jsonl` |
 | 100 edits: locality, 1 hop only | context-multi-bios-20k | 88/89 | 98.9 | 93.9–99.8 | `evals/world-a-k100-final.jsonl` |
@@ -348,6 +353,7 @@ The weights are on the Hugging Face Hub at [SceneWorks/hemispheres-step1](https:
 | 100 edits: locality, 1 hop only | latent-multi | 89/89 | 100 | 95.9–100 | `evals/world-a-k100-final.jsonl` |
 | 1,000 edits: the edited fact | lookup-a | 500/500 | 100 | 99.2–100 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: the edited fact | dense-a | 0/500 | 0 | 0–0.8 | `evals/world-a-k1000-final.jsonl` |
+| 1,000 edits: the edited fact | dense-a + edit layer | 500/500 | 100 | 99.2–100 | `evals/world-a-k1000-edit-layer-final.jsonl` |
 | 1,000 edits: the edited fact | context-a | 55/500 | 11 | 8.5–14 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: the edited fact | context-multi-bios | 434/500 | 86.8 | 83.6–89.5 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: the edited fact | context-multi-bios-20k | 486/500 | 97.2 | 95.4–98.3 | `evals/world-a-k1000-final.jsonl` |
@@ -357,6 +363,7 @@ The weights are on the Hugging Face Hub at [SceneWorks/hemispheres-step1](https:
 | 1,000 edits: the edited fact | latent-multi | 500/500 | 100 | 99.2–100 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: ripple | lookup-a | 500/500 | 100 | 99.2–100 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: ripple | dense-a | 10/500 | 2 | 1.1–3.6 | `evals/world-a-k1000-final.jsonl` |
+| 1,000 edits: ripple | dense-a + edit layer | 11/500 | 2.2 | 1.2–3.9 | `evals/world-a-k1000-edit-layer-final.jsonl` |
 | 1,000 edits: ripple | context-a | 124/500 | 24.8 | 21.2–28.8 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: ripple | context-multi-bios | 360/500 | 72 | 67.9–75.8 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: ripple | context-multi-bios-20k | 482/500 | 96.4 | 94.4–97.7 | `evals/world-a-k1000-final.jsonl` |
@@ -366,6 +373,7 @@ The weights are on the Hugging Face Hub at [SceneWorks/hemispheres-step1](https:
 | 1,000 edits: ripple | latent-multi | 500/500 | 100 | 99.2–100 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: locality | lookup-a | 500/500 | 100 | 99.2–100 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: locality | dense-a | 188/500 | 37.6 | 33.5–41.9 | `evals/world-a-k1000-final.jsonl` |
+| 1,000 edits: locality | dense-a + edit layer | 186/500 | 37.2 | 33.1–41.5 | `evals/world-a-k1000-edit-layer-final.jsonl` |
 | 1,000 edits: locality | context-a | 247/500 | 49.4 | 45–53.8 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: locality | context-multi-bios | 376/500 | 75.2 | 71.2–78.8 | `evals/world-a-k1000-final.jsonl` |
 | 1,000 edits: locality | context-multi-bios-20k | 489/500 | 97.8 | 96.1–98.8 | `evals/world-a-k1000-final.jsonl` |

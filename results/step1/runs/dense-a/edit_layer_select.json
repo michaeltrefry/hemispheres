@@ -1,0 +1,158 @@
+{
+  "args": {
+    "run": "runs/dense-a",
+    "data": "data/world-a",
+    "n": 500
+  },
+  "dev": {
+    "edits": 500,
+    "distractors": 500,
+    "seed": 1,
+    "excludes": "k1000",
+    "questions": {
+      "direct": 500,
+      "ripple": 500,
+      "locality": 500
+    }
+  },
+  "side_effect": {
+    "docs": 300,
+    "bound": 0.0022158209616662977,
+    "bits_before": 0.4415735159660215
+  },
+  "margin": 1.5,
+  "window": 64,
+  "grid": [
+    {
+      "tau": 0.45,
+      "center": true,
+      "direct": 1.0,
+      "ripple": 0.038,
+      "locality": 0.424,
+      "locality_unchanged": 1.0,
+      "side_bits": 0.4415735159660215,
+      "side_rise": 0.0,
+      "eligible": true,
+      "dev_score": 1.0
+    },
+    {
+      "tau": 0.55,
+      "center": true,
+      "direct": 1.0,
+      "ripple": 0.042,
+      "locality": 0.424,
+      "locality_unchanged": 1.0,
+      "side_bits": 0.4415735159660215,
+      "side_rise": 0.0,
+      "eligible": true,
+      "dev_score": 1.0
+    },
+    {
+      "tau": 0.65,
+      "center": true,
+      "direct": 1.0,
+      "ripple": 0.04,
+      "locality": 0.424,
+      "locality_unchanged": 1.0,
+      "side_bits": 0.4415735159660215,
+      "side_rise": 0.0,
+      "eligible": true,
+      "dev_score": 1.0
+    },
+    {
+      "tau": 0.75,
+      "center": true,
+      "direct": 1.0,
+      "ripple": 0.04,
+      "locality": 0.424,
+      "locality_unchanged": 1.0,
+      "side_bits": 0.4415735159660215,
+      "side_rise": 0.0,
+      "eligible": true,
+      "dev_score": 1.0
+    },
+    {
+      "tau": 0.93,
+      "center": false,
+      "direct": 1.0,
+      "ripple": 0.04,
+      "locality": 0.424,
+      "locality_unchanged": 1.0,
+      "side_bits": 0.4415735159660215,
+      "side_rise": 0.0,
+      "eligible": true,
+      "dev_score": 1.0
+    },
+    {
+      "tau": 0.97,
+      "center": false,
+      "direct": 0.992,
+      "ripple": 0.04,
+      "locality": 0.424,
+      "locality_unchanged": 1.0,
+      "side_bits": 0.4415735159660215,
+      "side_rise": 0.0,
+      "eligible": true,
+      "dev_score": 0.992
+    },
+    {
+      "tau": 0.8,
+      "center": false,
+      "direct": 1.0,
+      "ripple": 0.04,
+      "locality": 0.424,
+      "locality_unchanged": 1.0,
+      "side_bits": 0.4415735159660215,
+      "side_rise": 0.0,
+      "eligible": true,
+      "dev_score": 1.0
+    },
+    {
+      "tau": 0.85,
+      "center": false,
+      "direct": 1.0,
+      "ripple": 0.04,
+      "locality": 0.424,
+      "locality_unchanged": 1.0,
+      "side_bits": 0.4415735159660215,
+      "side_rise": 0.0,
+      "eligible": true,
+      "dev_score": 1.0
+    },
+    {
+      "tau": 0.9,
+      "center": false,
+      "direct": 1.0,
+      "ripple": 0.04,
+      "locality": 0.424,
+      "locality_unchanged": 1.0,
+      "side_bits": 0.4415735159660215,
+      "side_rise": 0.0,
+      "eligible": true,
+      "dev_score": 1.0
+    }
+  ],
+  "best": {
+    "tau": 0.45,
+    "center": true
+  },
+  "provenance": {
+    "time": "2026-12-01T14:20:05+00:00",
+    "code": {
+      "commit": "b53df0915dd92967ef99782a2442a5837d3846b4",
+      "dirty": false,
+      "changed": []
+    },
+    "env": {
+      "python": "3.12.13",
+      "platform": "macOS-27.2.1-arm64-arm-64bit",
+      "machine": "arm64",
+      "mlx": "0.32.2",
+      "device": "Device(gpu, 0)"
+    },
+    "data": {
+      "data/world-a": "befab6f0a218e36f48e7ae53539eef4e3fe9fab49eaae9a2d603ee01b86df106"
+    },
+    "checkpoint_sha256": "81e8eb4ac912ffa30fb962977a00297083214f9b75b3bf46a818ef8e058f664b"
+  }
+}

@@ -80,12 +80,14 @@ class Run:
              store: str | None = None, step: int | None = None, edit_layer: bool = False) -> Cell | None:
         """Accuracy on `sets` (one hop count, or all) of `world` with `edits` applied, served by
         `store` (None: the world's own; "none": values hidden; a world name: that world's).
-        `edit_layer`: only evaluations with the training-free edit layer (evaluate --edit-tau), else none."""
+        `edit_layer`: only evaluations with the training-free edit layer (evaluate --edit-tau) at the gate
+        chosen on dev edits (edit_layer.py select), else none."""
         if step is None:
             for name, (ev, records) in self.evals.items():
                 a = ev["args"]
                 if (records is None or Path(a["data"]).name != world or a.get("edits", 0) != edits
                         or (a.get("edit_tau") is not None) != edit_layer
+                        or (edit_layer and not self.selected_gate(a))
                         or (Path(a["store"]).name if a.get("store") not in (None, "none") else a.get("store")) != store):
                     continue
                 rs = [r for r in records if r["set"] in sets and (hops is None or r["hops"] == hops)]
@@ -105,6 +107,11 @@ class Run:
             return None
         return Cell(round(sum(p["acc"] * p["n"] for p in parts)), sum(p["n"] for p in parts),
                     f"metrics.jsonl, step {m['step']}", logged=True)
+
+    def selected_gate(self, args: dict) -> bool:
+        """Whether an edit-layer evaluation used the gate chosen on dev edits."""
+        b = (self.edit_select or {}).get("best")
+        return b is not None and (args["edit_tau"], bool(args.get("edit_center"))) == (b["tau"], b["center"])
 
     def metric_at(self, step: int, key: str):
         return next((m[key] for m in self.metrics if m["step"] == step and key in m), None)
@@ -188,14 +195,17 @@ def edit_layer_notes(runs: dict[str, Run]) -> list[str]:
                 f"original's dev score ({ties} tied; ties go to the first in grid order). On dev it scored "
                 f"{pct(best['direct'])} on the edited facts and {pct(best['ripple'])} on ripple "
                 f"(best ripple over all settings: {pct(max(g['ripple'] for g in sel['grid']))}).")
-        keep = []
+        keep, other = [], {}
         for name, (ev, recs) in r.evals.items():
             a = ev["args"]
             if a.get("edit_tau") is None or recs is None:
                 continue
-            if (a["edit_tau"], bool(a.get("edit_center"))) != (b["tau"], b["center"]):
-                line += (f" **Warning:** `evals/{name}` used tau {a['edit_tau']}"
-                         f"{' centred' if a.get('edit_center') else ''}, not the selected gate.")
+            if not r.selected_gate(a):  # other gates: a sensitivity check, not the column
+                gate = f"{'centred' if a.get('edit_center') else 'raw'} {a['edit_tau']}"
+                cells = [f"{s} {pct(sum(x['correct'] for x in recs if x['set'] == s) / n)}"
+                         for s in ("direct", "ripple", "locality") if (n := sum(x["set"] == s for x in recs))]
+                other.setdefault(gate, []).append(f"{a['edits']:,} edits: " + ", ".join(cells) + f" (`evals/{name}.jsonl`)")
+                continue
             plain = next((pr for n, (pe, pr) in r.evals.items() if pr and pe["args"].get("edit_tau") is None
                           and pe["args"].get("edits") == a["edits"] and pe["args"]["data"] == a["data"]
                           and pe["args"].get("n") == a.get("n") and pe["args"].get("seed") == a.get("seed")), None)
@@ -208,6 +218,8 @@ def edit_layer_notes(runs: dict[str, Run]) -> list[str]:
                 keep.append(f"{a['edits']:,} edits: {same}/{len(loc)} ({pct(same / len(loc))})")
         if keep:
             line += (" Locality outputs identical to `" + r.name + "` without the layer: " + "; ".join(keep) + ".")
+        for gate, parts in other.items():
+            line += f" With the gate at {gate} instead: " + "; ".join(parts) + "."
         out.append(line)
     return out
 
