@@ -27,18 +27,24 @@ All latent runs use hop supervision: an InfoNCE loss on each read layer's query,
 
 Question counts per cell: world A 200 per hop count; 100 edited facts (500 for 1,000 edits); ripple and locality 500 each; worlds B and C 900. The world-A cells and `dense + FT on edits` were first logged during training without per-question records. They were rerun from the saved checkpoints on 2026-09-25, and all 74 logged cells came out identical.
 
-| | lookup | dense | dense + FT on edits | latent-a | latent-a-all | **latent-multi** |
-|---|---|---|---|---|---|---|
-| World A, 1 hop, held-out people | 100 | 100 | — | 100 | 100 | **100** |
-| World A, 2 / 3 hop, held-out people | 100 / 100 | 5.5 / 7.5 | — | 100 / 99 | 100 / 100 | **100 / 100** |
-| 100 edits: edited fact | 100 | 0 | 100 | 98 | 100 | **100** |
-| 100 edits: ripple (multi-hop through an edit) | 100 | 2.2 | 14.6 | 99.4 | 100 | **100** |
-| 100 edits: locality (untouched questions) | 100 | 33 | 9.2 | 99.8 | 100 | **100** |
-| 1,000 edits: ripple | 100 | 2.0 | — | 99.8 | 100 | **100** |
-| World B swap (unseen), all hops | 99.6 | 1.1 | — | 42 | 86 | **100** |
-| World C swap (unseen), all hops | 99.7 | — | — | 39 | 88 | **100** |
+| | lookup | dense | dense + FT on edits | dense + edit layer | latent-a | latent-a-all | **latent-multi** |
+|---|---|---|---|---|---|---|---|
+| World A, 1 hop, held-out people | 100 | 100 | — | — | 100 | 100 | **100** |
+| World A, 2 / 3 hop, held-out people | 100 / 100 | 5.5 / 7.5 | — | — | 100 / 99 | 100 / 100 | **100 / 100** |
+| 100 edits: edited fact | 100 | 0 | 100 | 100 | 98 | 100 | **100** |
+| 100 edits: ripple (multi-hop through an edit) | 100 | 2.2 | 14.6 | 2.6 | 99.4 | 100 | **100** |
+| 100 edits: locality (untouched questions) | 100 | 33 | 9.2 | 33 | 99.8 | 100 | **100** |
+| 1,000 edits: edited fact | 100 | 0 | — | 100 | 99 | 100 | **100** |
+| 1,000 edits: ripple | 100 | 2.0 | — | 2.2 | 99.8 | 100 | **100** |
+| 1,000 edits: locality | 100 | 37.6 | — | 37.2 | 100 | 100 | **100** |
+| World B swap (unseen), all hops | 99.6 | 1.1 | — | — | 42 | 86 | **100** |
+| World C swap (unseen), all hops | 99.7 | — | — | — | 39 | 88 | **100** |
 
 - "dense + FT on edits": `dense-a` fine-tuned for 200 steps on the 100 edited facts. It learns them (100%), but they barely propagate (14.6%), and it destroys unrelated knowledge: untouched 1-hop accuracy falls to 25%. This is the pattern MEMIT, fine-tuning and MQuAKE show for real models.
+- "dense + edit layer": `dense-a` with the training-free edit layer from wtable-lm (Kim, preprint 10.20944/preprints202611.3172.v1; [code](https://github.com/Kim-Ai-gpu/wtable-lm)), ported in [`hemispheres/edit_layer.py`](../hemispheres/edit_layer.py). Each edit is stored as (subject name tokens, the model's final hidden state at the end of a one-hop question about the fact, answer tokens). When the subject's name is within the last 64 tokens and the hidden state's cosine to the key clears a gate, the layer forces the answer at the output logits. No weights change.
+  - **Gate.** Chosen by the original's protocol: 500 scored dev edits stored among 500 distractor edits, none sharing a fact with the 1,000-edit set; only settings that raise the loss on 300 held-out bios by at most 0.22% (the original's bound as a share) are eligible; then the original's dev score, with ties going to the first setting in its grid order. All 9 settings were eligible and 8 tied, so the loosest (centred cosine 0.45) was chosen. A first version of the selection, without distractors or the bound, tied the same way.
+  - **Result.** Every edited fact is answered (100% at 100 and 1,000 edits). Untouched questions are left alone: 500/500 and 498/500 locality outputs are identical to `dense-a`'s. The 2 changed outputs are questions about an edited person whose edit fired on a different relation. Ripple stays at `dense-a`'s level: 2.6% vs 2.2% at 100 edits and 2.2% vs 2.0% at 1,000, with 492 and 494 of 500 ripple outputs identical to `dense-a`'s. The extra right answers are misfires that happen to be correct, not propagation: with the gate at raw cosine 0.93, the original authors' choice, all 500 ripple and all 500 locality outputs are identical to `dense-a`'s at both edit counts.
+  - **Why.** The layer can only fire when the edited subject's name is in the text, and in a multi-hop question the edited fact is an intermediate step the model never writes out. Its authors state that multi-hop questions are not answered from an edit; this measures it. An edit applied after the reasoning doesn't reach the reasoning.
 - "dense → world B": 2,000 steps of continued training on world B's bios gave 0% on world B. That's a weak baseline (bios only, short), not strong evidence.
 - In every latent run, retrieval accuracy at the answer position is 100% at every hop on every world by the end of training. In the early `latent-a` smoke run it was far lower.
 
@@ -141,13 +147,13 @@ Calculated from model shape and store size, generating one question at a time (R
 
 ## What this does and doesn't show
 
-**Shown, in this toy.** Given per-hop retrieval labels during training, a reasoner that retrieves inside its forward pass chains 3 lookups, writes out names it has never seen, and follows 1,000 edits through multi-hop reasoning at 100%, with no retraining. That matches the explicit-lookup ceiling. It also holds no world knowledge of its own. A dense model on the same data cannot compose facts it has memorized (the two-hop curse), and fine-tuning in edits leaves them unpropagated and damages everything else.
+**Shown, in this toy.** Given per-hop retrieval labels during training, a reasoner that retrieves inside its forward pass chains 3 lookups, writes out names it has never seen, and follows 1,000 edits through multi-hop reasoning at 100%, with no retraining. That matches the explicit-lookup ceiling. It also holds no world knowledge of its own. A dense model on the same data cannot compose facts it has memorized (the two-hop curse), and fine-tuning in edits leaves them unpropagated and damages everything else. A training-free edit layer at the output (wtable-lm's) gets every edited fact right with almost no damage, but its edits don't propagate either (2.2–2.6% ripple, the dense model's own level).
 
 **Not shown yet:**
 
 1. **Training without hop labels.** Without them retrieval never starts (see above). Open: are the labels needed throughout training, or only to get retrieval started?
 2. **Toy difficulty.** Relations use fixed templates, names match store keys exactly, the store is always correct and complete, and no question needs more hops than there are read layers.
-3. **Baselines.** The in-context oracle as first trained (`context-a`: questions only, world A, 10k steps; 2% of its tokens carry loss) gets 21.5% on 1-hop and 8–14% on unseen worlds: it never learns to copy from its prompt and emits a familiar world-A entity of the right type instead, which is also why its multi-hop cells on world A look better than 1-hop (a popularity prior on world-A entities). With bios in the mix, the 16-world pool and a 20k-step schedule (`context-multi-bios-20k`, two seeds) it reaches 97.5–99% on 1-hop and 92–98% elsewhere, so the oracle now needs twice the others' step budget. Details and controls: [`context-arm-diagnosis.md`](context-arm-diagnosis.md). The dense arm gets no hop supervision. The only edit baseline for dense is naive fine-tuning, not MEMIT or AlphaEdit.
+3. **Baselines.** The in-context oracle as first trained (`context-a`: questions only, world A, 10k steps; 2% of its tokens carry loss) gets 21.5% on 1-hop and 8–14% on unseen worlds: it never learns to copy from its prompt and emits a familiar world-A entity of the right type instead, which is also why its multi-hop cells on world A look better than 1-hop (a popularity prior on world-A entities). With bios in the mix, the 16-world pool and a 20k-step schedule (`context-multi-bios-20k`, two seeds) it reaches 97.5–99% on 1-hop and 92–98% elsewhere, so the oracle now needs twice the others' step budget. Details and controls: [`context-arm-diagnosis.md`](context-arm-diagnosis.md). The dense arm gets no hop supervision. The edit baselines for dense are naive fine-tuning and wtable-lm's training-free edit layer, not MEMIT or AlphaEdit.
 4. **Deletion.** Not measured yet. The leakage results suggest that deleting an entry leaves nothing behind, but that needs its own test.
 5. **Parameter count.** In the main comparison the latent arm has 14% more parameters than the baselines. The capacity curve above compares sizes directly.
 

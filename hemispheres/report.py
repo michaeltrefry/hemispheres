@@ -60,6 +60,8 @@ class Run:
         self.metrics = [json.loads(line) for line in (path / "metrics.jsonl").read_text().splitlines() if line]
         prov = path / "provenance.json"
         self.provenance = json.loads(prov.read_text()) if prov.exists() else {}
+        sel = path / "edit_layer_select.json"  # edit_layer.py select: the gate chosen on dev edits
+        self.edit_select = json.loads(sel.read_text()) if sel.exists() else None
         self.evals = {}  # name -> (json, records or None)
         for f in sorted((path / "evals").glob("*.json")):
             jl = f.with_suffix(".jsonl")
@@ -75,18 +77,24 @@ class Run:
         return max(m["step"] for m in self.metrics)
 
     def cell(self, world: str, sets: tuple[str, ...], hops: int | None = None, edits: int = 0,
-             store: str | None = None, step: int | None = None) -> Cell | None:
+             store: str | None = None, step: int | None = None, edit_layer: bool = False) -> Cell | None:
         """Accuracy on `sets` (one hop count, or all) of `world` with `edits` applied, served by
-        `store` (None: the world's own; "none": values hidden; a world name: that world's)."""
+        `store` (None: the world's own; "none": values hidden; a world name: that world's).
+        `edit_layer`: only evaluations with the training-free edit layer (evaluate --edit-tau) at the gate
+        chosen on dev edits (edit_layer.py select), else none."""
         if step is None:
             for name, (ev, records) in self.evals.items():
                 a = ev["args"]
                 if (records is None or Path(a["data"]).name != world or a.get("edits", 0) != edits
+                        or (a.get("edit_tau") is not None) != edit_layer
+                        or (edit_layer and not self.selected_gate(a))
                         or (Path(a["store"]).name if a.get("store") not in (None, "none") else a.get("store")) != store):
                     continue
                 rs = [r for r in records if r["set"] in sets and (hops is None or r["hops"] == hops)]
                 if rs:
                     return Cell(sum(r["correct"] for r in rs), len(rs), f"evals/{name}.jsonl")
+        if edit_layer:
+            return None
         if world != self.world or edits != self.config.get("edits", 0) or store is not None:
             return None
         logged = [m for m in self.metrics if "eval" in m and (step is None or m["step"] == step)]
@@ -100,6 +108,11 @@ class Run:
         return Cell(round(sum(p["acc"] * p["n"] for p in parts)), sum(p["n"] for p in parts),
                     f"metrics.jsonl, step {m['step']}", logged=True)
 
+    def selected_gate(self, args: dict) -> bool:
+        """Whether an edit-layer evaluation used the gate chosen on dev edits."""
+        b = (self.edit_select or {}).get("best")
+        return b is not None and (args["edit_tau"], bool(args.get("edit_center"))) == (b["tau"], b["center"])
+
     def metric_at(self, step: int, key: str):
         return next((m[key] for m in self.metrics if m["step"] == step and key in m), None)
 
@@ -112,6 +125,7 @@ def load_runs(runs_dir: Path) -> dict[str, Run]:
 
 MAIN_COLUMNS = [
     ("lookup-a", "lookup"), ("dense-a", "dense"), ("dense-a-k100", "dense + FT on 100 edits"),
+    ("dense-a", "dense + edit layer (no training)", {"edit_layer": True}),
     ("dense-a-to-b", "dense + trained on world B"), ("context-a", "context-a (QA only, world A)"),
     ("context-multi-bios", "context-multi (10k)"), ("context-multi-bios-20k", "**context-multi (20k)**"),
     ("context-multi-bios-20k-s1", "context-multi (20k, seed 1)"),
@@ -145,17 +159,69 @@ def show(c: Cell | None) -> str:
 
 
 def main_table(runs: dict[str, Run]) -> tuple[list[str], list[tuple]]:
-    cols = [(r, label) for r, label in MAIN_COLUMNS if r in runs]
+    cols = [(col[0], col[1], col[2] if len(col) > 2 else {}) for col in MAIN_COLUMNS if col[0] in runs]
+    cols = [(r, label, opts) for r, label, opts in cols
+            if not opts or any(runs[r].cell(**q, **opts) for _, q in MAIN_ROWS)]
     rows, cells = [], []
     for label, q in MAIN_ROWS:
         row = [label]
-        for r, _ in cols:
-            c = runs[r].cell(**q)
+        for r, _, opts in cols:
+            c = runs[r].cell(**q, **opts)
             row.append(show(c))
             if c is not None:
-                cells.append((label, r, c))
+                cells.append((label, r + (" + edit layer" if opts.get("edit_layer") else ""), c))
         rows.append(row)
-    return table([""] + [label for _, label in cols], rows), cells
+    return table([""] + [label for _, label, _ in cols], rows), cells
+
+
+def edit_layer_notes(runs: dict[str, Run]) -> list[str]:
+    """How the edit layer's gate was chosen, and how often it changed an untouched question's answer."""
+    out = []
+    for r in runs.values():
+        sel = r.edit_select
+        if sel is None:
+            continue
+        b, dev = sel["best"], sel["dev"]
+        best = next(g for g in sel["grid"] if g["tau"] == b["tau"] and g["center"] == b["center"])
+        eligible = [g for g in sel["grid"] if g["eligible"]]
+        ties = sum(g["dev_score"] == best["dev_score"] for g in (eligible or sel["grid"]))
+        line = (f"- `dense + edit layer` is `{r.name}` with the training-free edit layer of wtable-lm "
+                f"([Kim-Ai-gpu/wtable-lm](https://github.com/Kim-Ai-gpu/wtable-lm), `edit_layer.py`): no weight changes. "
+                f"Its gate (cosine >= {b['tau']}, {'centred' if b['center'] else 'raw'}; margin {sel['margin']}, "
+                f"window {sel['window']}) was chosen from {len(sel['grid'])} settings by the original's protocol: "
+                f"{dev['edits']} scored dev edits stored among {dev['distractors']} distractor edits, none sharing a fact "
+                f"with the `{dev['excludes']}` set; {len(eligible)} settings within the side-effect bound (loss on "
+                f"{sel['side_effect']['docs']} held-out bios up by at most {sel['side_effect']['bound']:.2%}); then the "
+                f"original's dev score ({ties} tied; ties go to the first in grid order). On dev it scored "
+                f"{pct(best['direct'])} on the edited facts and {pct(best['ripple'])} on ripple "
+                f"(best ripple over all settings: {pct(max(g['ripple'] for g in sel['grid']))}).")
+        keep, other = [], {}
+        for name, (ev, recs) in r.evals.items():
+            a = ev["args"]
+            if a.get("edit_tau") is None or recs is None:
+                continue
+            if not r.selected_gate(a):  # other gates: a sensitivity check, not the column
+                gate = f"{'centred' if a.get('edit_center') else 'raw'} {a['edit_tau']}"
+                cells = [f"{s} {pct(sum(x['correct'] for x in recs if x['set'] == s) / n)}"
+                         for s in ("direct", "ripple", "locality") if (n := sum(x["set"] == s for x in recs))]
+                other.setdefault(gate, []).append(f"{a['edits']:,} edits: " + ", ".join(cells) + f" (`evals/{name}.jsonl`)")
+                continue
+            plain = next((pr for n, (pe, pr) in r.evals.items() if pr and pe["args"].get("edit_tau") is None
+                          and pe["args"].get("edits") == a["edits"] and pe["args"]["data"] == a["data"]
+                          and pe["args"].get("n") == a.get("n") and pe["args"].get("seed") == a.get("seed")), None)
+            if plain is None:
+                continue
+            before = {(x["set"], x["subject"], x["path"]): x["output"] for x in plain}
+            loc = [x for x in recs if x["set"] == "locality" and (x["set"], x["subject"], x["path"]) in before]
+            if loc:
+                same = sum(x["output"] == before[(x["set"], x["subject"], x["path"])] for x in loc)
+                keep.append(f"{a['edits']:,} edits: {same}/{len(loc)} ({pct(same / len(loc))})")
+        if keep:
+            line += (" Locality outputs identical to `" + r.name + "` without the layer: " + "; ".join(keep) + ".")
+        for gate, parts in other.items():
+            line += f" With the gate at {gate} instead: " + "; ".join(parts) + "."
+        out.append(line)
+    return out
 
 
 def answer_type(path: str) -> str:
@@ -247,7 +313,8 @@ def final_eval(run: Run, world: str, sets: tuple[str, ...] = ("test_1hop_ood",),
     for name, (ev, records) in run.evals.items():
         a = ev["args"]
         if (records is None or Path(a["data"]).name != world or (a.get("edits", 0) and not edits_ok)
-                or a.get("store") not in (None, "") or a.get("key_bits") != key_bits):
+                or a.get("store") not in (None, "") or a.get("key_bits") != key_bits
+                or a.get("edit_tau") is not None):
             continue
         if "step" in a and a["step"] != last:
             continue
@@ -685,10 +752,12 @@ def eval_command(run: Run, args: dict) -> str | None:
     if "step" in args:  # written by the training loop
         return None
     parts = [flag("run", f"runs/{run.name}")]
-    for k in ("checkpoint", "data", "edits", "sets", "n", "seed", "store", "key_bits", "name"):
+    for k in ("checkpoint", "data", "edits", "sets", "n", "seed", "store", "key_bits", "edit_tau", "name"):
         v = args.get(k)
         if v not in (None, 0, "") or k == "seed":
             parts.append(flag(k, v))
+    if args.get("edit_center"):
+        parts.append("--edit-center")
     return "python -m hemispheres.evaluate " + " ".join(parts)
 
 
@@ -711,6 +780,9 @@ def reproduce_script(runs: dict[str, Run], worlds: dict, weights: dict | None = 
         lines.append(train_command(r))
     lines += ["", "# 3. Evaluations"]
     for r in ordered:
+        if r.edit_select:  # chooses the edit layer's gate (--edit-tau below) on dev edits
+            a = r.edit_select["args"]
+            lines.append(f"python -m hemispheres.edit_layer select --run runs/{r.name} --data {a['data']} --n {a['n']}")
         lines += [cmd for ev, _ in r.evals.values() if (cmd := eval_command(r, ev["args"]))]
     lines += ["", "# 4. Your report, to diff against results/step1/REPORT.md",
               "python -m hemispheres.report --runs runs --out repro-step1",
@@ -749,6 +821,7 @@ def report(runs: dict[str, Run], worlds: dict, runs_dir: Path, weights: dict | N
         "",
         "- `dense + FT on 100 edits` is `dense-a` fine-tuned for 200 steps on the 100 edited facts; "
         "`dense + trained on world B` is `dense-a` trained for 2,000 more steps on world B's bios.",
+        *edit_layer_notes(runs),
         "- The latent variants change one thing at a time: `latent-a-all` supervises retrieval at every name "
         "token, `latent-multi` also trains across 16 worlds.",
         "- `context-a` is the in-context oracle arm trained on world-A questions only (no bios): it never learns "

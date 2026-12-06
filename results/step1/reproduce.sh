@@ -126,8 +126,13 @@ PYTHON="${PYTHON:-.venv/bin/python}"
 "$PYTHON" -m hemispheres.evaluate --run runs/dense-8m-b100k-s1 --checkpoint final --data data/world-b-100k --sets test_1hop_ood --n 1000 --seed 1 --name world-b-100k-seed1-final
 "$PYTHON" -m hemispheres.evaluate --run runs/dense-8m-b10k --checkpoint final --data data/world-b --sets test_1hop_ood,test_ood --n 1000 --seed 0 --name world-b-heldout-final
 "$PYTHON" -m hemispheres.evaluate --run runs/dense-8m-b30k --checkpoint final --data data/world-b-30k --sets test_1hop_ood,test_ood --n 1000 --seed 0 --name world-b-30k-heldout-final
+"$PYTHON" -m hemispheres.edit_layer select --run runs/dense-a --data data/world-a --n 500
 "$PYTHON" -m hemispheres.evaluate --run runs/dense-a --checkpoint final --data data/world-a --sets test_id,test_ood,test_1hop_ood --n 200 --seed 0
+"$PYTHON" -m hemispheres.evaluate --run runs/dense-a --checkpoint final --data data/world-a --edits 100 --n 500 --seed 0 --edit-tau 0.45 --edit-center
+"$PYTHON" -m hemispheres.evaluate --run runs/dense-a --checkpoint final --data data/world-a --edits 100 --n 500 --seed 0 --edit-tau 0.93 --name world-a-k100-edit-layer-raw0.93-final
 "$PYTHON" -m hemispheres.evaluate --run runs/dense-a --checkpoint final --data data/world-a --edits 100 --n 500 --seed 0
+"$PYTHON" -m hemispheres.evaluate --run runs/dense-a --checkpoint final --data data/world-a --edits 1000 --n 500 --seed 0 --edit-tau 0.45 --edit-center
+"$PYTHON" -m hemispheres.evaluate --run runs/dense-a --checkpoint final --data data/world-a --edits 1000 --n 500 --seed 0 --edit-tau 0.93 --name world-a-k1000-edit-layer-raw0.93-final
 "$PYTHON" -m hemispheres.evaluate --run runs/dense-a --checkpoint final --data data/world-a --edits 1000 --n 500 --seed 0
 "$PYTHON" -m hemispheres.evaluate --run runs/dense-a --checkpoint final --data data/world-b --sets all --n 300 --seed 0
 "$PYTHON" -m hemispheres.evaluate --run runs/latent-a --checkpoint final --data data/world-a --sets test_id,test_ood,test_1hop_ood --n 200 --seed 0

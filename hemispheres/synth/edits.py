@@ -52,14 +52,15 @@ def _alternative(world: World, facts: dict, subject: str, relation: str, rng: ra
     return rng.choice(pool) if pool else None
 
 
-def sample_edits(world: World, n: int, seed: int = 0, relations: tuple[str, ...] | None = None) -> list[Edit]:
+def sample_edits(world: World, n: int, seed: int = 0, relations: tuple[str, ...] | None = None,
+                 exclude: set[tuple[str, str]] = frozenset()) -> list[Edit]:
     """`n` edits to distinct facts, in a random order (use prefixes for smaller counts).
 
     Each edit is sampled against the world with all earlier edits applied, so every
-    prefix of the list is a consistent world.
+    prefix of the list is a consistent world. Facts in `exclude` are never edited.
     """
     rng = random.Random(f"edits:{seed}")
-    keys = [k for k in world.facts if relations is None or k[1] in relations]
+    keys = [k for k in world.facts if (relations is None or k[1] in relations) and k not in exclude]
     rng.shuffle(keys)
     facts, edits = dict(world.facts), []
     for subject, relation in keys:
